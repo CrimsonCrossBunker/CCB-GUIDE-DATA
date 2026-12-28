@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
+import gettextParser from "gettext-parser";
 
-export const DATA_FORMAT_VERSION = 2;
+export const DATA_FORMAT_VERSION = 3;
+export const LUA_ERA_CUTOFF = "2026-12-08T00:00:00Z";
+
+export function parsePo(input) {
+  const text = Buffer.isBuffer(input) ? input.toString("utf8") : String(input);
+  return gettextParser.po.parse(text, { defaultCharset: "utf8" });
+}
 
 export function toJedCatalog(parsed) {
   const catalog = {
@@ -9,6 +16,19 @@ export function toJedCatalog(parsed) {
       "plural-forms": parsed.headers?.["Plural-Forms"] ?? "",
     },
   };
+  return mergeJedCatalog(catalog, parsed);
+}
+
+export function mergeJedCatalog(catalog, parsed) {
+  if (!catalog[""]) {
+    catalog[""] = { language: "", "plural-forms": "" };
+  }
+  if (!catalog[""].language && parsed.headers?.Language) {
+    catalog[""].language = parsed.headers.Language;
+  }
+  if (!catalog[""]["plural-forms"] && parsed.headers?.["Plural-Forms"]) {
+    catalog[""]["plural-forms"] = parsed.headers["Plural-Forms"];
+  }
   for (const [context, messages] of Object.entries(parsed.translations ?? {})) {
     for (const [messageId, message] of Object.entries(messages)) {
       if (!messageId || message.msgstr.every((value) => !value)) continue;
@@ -45,6 +65,23 @@ export function mergeBuilds(existingBuilds, generatedBuilds) {
   );
 }
 
+export function isBuildCurrent(release, existingBuild) {
+  if (!existingBuild) return false;
+  if (existingBuild.data_format_version === DATA_FORMAT_VERSION) return true;
+  // Pre-Lua legacy JSON builds that already reached format v2 keep their v2 payload
+  // instead of forcing 550+ historical 40 MB JSON blobs to be re-uploaded.
+  const createdMs = Date.parse(release.created_at ?? "");
+  const cutoffMs = Date.parse(LUA_ERA_CUTOFF);
+  if (
+    Number.isFinite(createdMs) &&
+    createdMs < cutoffMs &&
+    (existingBuild.data_format_version ?? 0) >= 2
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function selectPendingReleases(releases, existingBuilds, batchSize) {
   const buildsByNumber = new Map(
     existingBuilds.map((build) => [build.build_number, build]),
@@ -52,13 +89,12 @@ export function selectPendingReleases(releases, existingBuilds, batchSize) {
   return releases
     .filter(
       (release) =>
-        buildsByNumber.get(release.tag_name)?.data_format_version !==
-        DATA_FORMAT_VERSION,
+        !isBuildCurrent(release, buildsByNumber.get(release.tag_name)),
     )
     .slice(0, batchSize);
 }
 
-export function parseReleaseBatchSize(value, fallback = 16, maximum = 20) {
+export function parseReleaseBatchSize(value, fallback = 16, maximum = 50) {
   const parsed = value == null || value === "" ? fallback : Number(value);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > maximum) {
     throw new Error(

@@ -7,6 +7,8 @@ import {
   buildRecord,
   gitBlobId,
   mergeBuilds,
+  mergeJedCatalog,
+  parsePo,
   parseReleaseBatchSize,
   selectPendingReleases,
   toJedCatalog,
@@ -41,6 +43,34 @@ msgstr "手电筒"
   assert.equal(catalog.flashlight, "手电筒");
 });
 
+test("mergeJedCatalog combines modular Crowdin PO shards for one locale", () => {
+  const part1 = parsePo(
+    Buffer.from(`msgid ""
+msgstr ""
+"Language: zh_CN\\n"
+"Plural-Forms: nplurals=1; plural=0;\\n"
+
+msgid "clean water"
+msgid_plural "clean water"
+msgstr[0] "净水"
+`),
+  );
+  const part2 = parsePo(
+    Buffer.from(`msgid ""
+msgstr ""
+
+msgid "zombie"
+msgid_plural "zombies"
+msgstr[0] "丧尸"
+`),
+  );
+  const catalog = toJedCatalog(part1);
+  mergeJedCatalog(catalog, part2);
+  assert.equal(catalog[""].language, "zh_CN");
+  assert.deepEqual(catalog["clean water"], ["净水"]);
+  assert.deepEqual(catalog.zombie, ["丧尸"]);
+});
+
 test("toJedCatalog retains context and ignores empty translations", () => {
   const catalog = toJedCatalog({
     headers: {},
@@ -62,23 +92,29 @@ test("toJedCatalog retains context and ignores empty translations", () => {
   assert.equal("menu\u0004Missing" in catalog, false);
 });
 
-test("selectPendingReleases includes missing and outdated builds", () => {
+test("selectPendingReleases upgrades Lua-era v2 builds while preserving pre-Lua v2 builds", () => {
   const releases = [
-    release("new"),
-    release("outdated"),
-    release("current"),
-    release("older"),
+    release("new", "2026-12-28T07:00:00Z"),
+    release("lua-era-v2", "2026-12-20T07:00:00Z"),
+    release("current", "2026-12-27T07:00:00Z"),
+    release("pre-lua-v2", "2026-11-01T07:00:00Z"),
+    release("pre-lua-v1", "2026-10-01T07:00:00Z"),
   ];
   const builds = [
-    { ...build("outdated"), data_format_version: DATA_FORMAT_VERSION - 1 },
-    { ...build("current"), data_format_version: DATA_FORMAT_VERSION },
+    { ...build("lua-era-v2", "2026-12-20T07:00:00Z"), data_format_version: 2 },
+    {
+      ...build("current", "2026-12-27T07:00:00Z"),
+      data_format_version: DATA_FORMAT_VERSION,
+    },
+    { ...build("pre-lua-v2", "2026-11-01T07:00:00Z"), data_format_version: 2 },
+    { ...build("pre-lua-v1", "2026-10-01T07:00:00Z"), data_format_version: 1 },
   ];
 
   assert.deepEqual(
-    selectPendingReleases(releases, builds, 2).map(
+    selectPendingReleases(releases, builds, 5).map(
       (candidate) => candidate.tag_name,
     ),
-    ["new", "outdated"],
+    ["new", "lua-era-v2", "pre-lua-v1"],
   );
 });
 
@@ -107,9 +143,9 @@ test("mergeBuilds replaces regenerated builds and keeps newest first", () => {
 test("parseReleaseBatchSize validates workflow input", () => {
   assert.equal(parseReleaseBatchSize(undefined), 16);
   assert.equal(parseReleaseBatchSize("12"), 12);
-  assert.throws(() => parseReleaseBatchSize("0"), /between 1 and 20/);
-  assert.throws(() => parseReleaseBatchSize("21"), /between 1 and 20/);
-  assert.throws(() => parseReleaseBatchSize("many"), /between 1 and 20/);
+  assert.throws(() => parseReleaseBatchSize("0"), /between 1 and 50/);
+  assert.throws(() => parseReleaseBatchSize("51"), /between 1 and 50/);
+  assert.throws(() => parseReleaseBatchSize("many"), /between 1 and 50/);
 });
 
 test("gitBlobId matches Git hash-object for UTF-8 content", () => {
@@ -117,7 +153,7 @@ test("gitBlobId matches Git hash-object for UTF-8 content", () => {
   assert.equal(gitBlobId(""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
 });
 
-function release(tag_name, created_at = "2026-07-28T04:26:07Z") {
+function release(tag_name, created_at = "2026-12-28T04:26:07Z") {
   return {
     tag_name,
     prerelease: true,
@@ -125,7 +161,7 @@ function release(tag_name, created_at = "2026-07-28T04:26:07Z") {
   };
 }
 
-function build(build_number, created_at = "2026-07-28T04:26:07Z") {
+function build(build_number, created_at = "2026-12-28T04:26:07Z") {
   return {
     build_number,
     prerelease: true,
