@@ -5,6 +5,8 @@ on:
     branches: [action]
     paths:
       - '*.mjs'
+      - '*.lua'
+      - 'lua-normalizer/**'
       - 'test/**'
       - '.github/workflows/update-data.yml'
   schedule:
@@ -12,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       release_batch_size:
-        description: Number of missing releases to generate (1-20)
+        description: Number of missing releases to generate (1-50)
         required: false
         default: "16"
 
@@ -30,6 +32,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: action
+      - name: Install Lua 5.4 runtime
+        run: sudo apt-get update && sudo apt-get install -y lua5.4
       - uses: actions/setup-node@v4
         with:
           node-version: 22.x
