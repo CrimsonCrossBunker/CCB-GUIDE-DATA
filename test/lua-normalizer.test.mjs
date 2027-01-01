@@ -56,6 +56,13 @@ content.upsert_ammunition_type(content.AmmunitionType {
     default = "water_clean",
 })
 
+local dt = content.DamageType {
+    id = "bash",
+    name = content.text("bash", { context = "damage_type" }),
+    physical = true,
+}
+content.add(dt)
+
 local blade = content.Item {
     id = "test_blade",
     name = content.plural_text("test blade", "test blades"),
@@ -112,6 +119,10 @@ content.add(rec)
 
     assert.equal(byTypeAndId.has("ammunition_type:water"), true);
     assert.equal(byTypeAndId.get("ammunition_type:water").default, "water_clean");
+
+    const bashDt = byTypeAndId.get("damage_type:bash");
+    assert.ok(bashDt);
+    assert.deepEqual(bashDt.name, { ctxt: "damage_type", str: "bash" });
 
     const water = byTypeAndId.get("ITEM:water_clean");
     assert.ok(water);

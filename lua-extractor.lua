@@ -166,21 +166,45 @@ end
 
 local content = {}
 
+local function resolve_ctx(ctx)
+    if type(ctx) == "string" then
+        return ctx
+    elseif type(ctx) == "table" then
+        local c = rawget(ctx, "context") or rawget(ctx, "ctxt")
+        if type(c) == "string" then
+            return c
+        end
+    end
+    return nil
+end
+
 function content.text(str, ctx)
-    if ctx ~= nil then
-        return { __t = "s", str = str, ctxt = ctx }
+    local c = resolve_ctx(ctx)
+    if c ~= nil then
+        return { __t = "s", str = str, ctxt = c }
     end
     return { __t = "s", str = str }
 end
 
 function content.plural_text(sg, pl, ctx)
-    if ctx ~= nil then
-        return { __t = "p", str = sg, str_pl = pl, ctxt = ctx }
+    local c = resolve_ctx(ctx)
+    if c ~= nil then
+        return { __t = "p", str = sg, str_pl = pl, ctxt = c }
     end
     return { __t = "p", str = sg, str_pl = pl }
 end
 
-function content.text_without_extraction(str)
+function content.text_without_extraction(str, pl, ctx)
+    local c = resolve_ctx(ctx)
+    if type(pl) == "string" and pl ~= "" then
+        if c ~= nil then
+            return { __t = "p", str = str, str_pl = pl, ctxt = c }
+        end
+        return { __t = "p", str = str, str_pl = pl }
+    end
+    if c ~= nil then
+        return { __t = "s", str = str, ctxt = c }
+    end
     return str
 end
 
