@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import gettextParser from "gettext-parser";
 
-export const DATA_FORMAT_VERSION = 3;
+export const DATA_FORMAT_VERSION = 4;
 export const LUA_ERA_CUTOFF = "2026-12-08T00:00:00Z";
 
 export function parsePo(input) {

@@ -7,6 +7,10 @@ import { Octokit } from "octokit";
 import { pinyin } from "pinyin-pro";
 
 import {
+  buildItemCatalogPack,
+  filterCatalogTranslations,
+} from "./catalog-split.mjs";
+import {
   buildRecord,
   mergeBuilds,
   parseReleaseBatchSize,
@@ -276,6 +280,23 @@ async function main() {
       filesToPublish.push({ path: "data/latest/all.json", content: allJson });
     }
 
+    const itemCatalogPack = buildItemCatalogPack(
+      gameData,
+      release.tag_name,
+      release,
+    );
+    const itemCatalogJson = JSON.stringify(itemCatalogPack);
+    filesToPublish.push({
+      path: `data/${release.tag_name}/catalog_items.json`,
+      content: itemCatalogJson,
+    });
+    if (release.tag_name === latestRelease.tag_name) {
+      filesToPublish.push({
+        path: "data/latest/catalog_items.json",
+        content: itemCatalogJson,
+      });
+    }
+
     for (const [language, catalog] of translations) {
       const json = fallbackUsedLocales.has(language)
         ? serializedFallbackCatalogs.get(language)
@@ -290,6 +311,19 @@ async function main() {
           content: json,
         });
       }
+      const itemLangJson = JSON.stringify(
+        filterCatalogTranslations(itemCatalogPack.data, catalog),
+      );
+      filesToPublish.push({
+        path: `data/${release.tag_name}/lang/${language}_items.json`,
+        content: itemLangJson,
+      });
+      if (release.tag_name === latestRelease.tag_name) {
+        filesToPublish.push({
+          path: `data/latest/lang/${language}_items.json`,
+          content: itemLangJson,
+        });
+      }
       if (language.startsWith("zh_")) {
         const pinyinJson = JSON.stringify(toPinyinCatalog(gameData, catalog));
         filesToPublish.push({
@@ -300,6 +334,19 @@ async function main() {
           filesToPublish.push({
             path: `data/latest/lang/${language}_pinyin.json`,
             content: pinyinJson,
+          });
+        }
+        const itemPinyinJson = JSON.stringify(
+          toPinyinCatalog(itemCatalogPack.data, catalog),
+        );
+        filesToPublish.push({
+          path: `data/${release.tag_name}/lang/${language}_items_pinyin.json`,
+          content: itemPinyinJson,
+        });
+        if (release.tag_name === latestRelease.tag_name) {
+          filesToPublish.push({
+            path: `data/latest/lang/${language}_items_pinyin.json`,
+            content: itemPinyinJson,
           });
         }
       }
